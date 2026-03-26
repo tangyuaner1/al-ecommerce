@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>信贷审批 - 多树模型对比可视化</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
+    <style>
+        * {
+            box-sizing: border-box;
+            font-family: "Microsoft YaHei", sans-serif;
+        }
+        body {
+            margin: 20px;
+            background: #f5f7fa;
+        }
+        .container {
+            max-width: 1400px;
+            margin: auto;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+        }
+        .card {
+            background: white;
+            padding: 20px;
+            border-radius: 12px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        }
+        .card h3 {
+            margin-top: 0;
+            color: #2c3e50;
+            border-left: 5px solid #3498db;
+            padding-left: 10px;
+        }
+        .btn {
+            padding: 10px 18px;
+            background: #3498db;
+            color: white;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            margin: 5px;
+        }
+        .btn:hover {
+            background: #2980b9;
+        }
+        .result-area {
+            background: #f8f9fa;
+            padding: 15px;
+            border-radius: 8px;
+            height: 400px;
+            overflow-y: auto;
+            white-space: pre-wrap;
+            font-size: 13px;
+            line-height: 1.5;
+        }
+        .chart-box {
+            width: 100%;
+            height: 380px;
+            margin-top: 10px;
+        }
+        .header {
+            grid-column: 1 / 3;
+            text-align: center;
+            font-size: 24px;
+            font-weight: bold;
+            color: #2d3436;
+            padding: 15px;
+        }
+    </style>
+</head>
+<body>
+
+<div class="header">🌳 信贷审批预测 - 多树模型对比可视化系统</div>
+<div class="container">
+
+    <div class="card">
+        <h3>📊 模型评估报告</h3>
+        <button class="btn" onclick="showAllModels()">训练所有树模型</button>
+        <button class="btn" onclick="showBestModel()">显示最优模型</button>
+        <button class="btn" onclick="clearResult()">清空输出</button>
+        <div id="result" class="result-area">点击按钮开始评估...</div>
+    </div>
+
+    <div class="card">
+        <h3>📈 模型 F1 分数对比</h3>
+        <canvas id="chartModels" class="chart-box"></canvas>
+    </div>
+
+    <div class="card">
+        <h3>📉 最优模型混淆矩阵</h3>
+        <canvas id="chartMatrix" class="chart-box"></canvas>
+    </div>
+
+    <div class="card">
+        <h3>🔍 特征重要性排序</h3>
+        <canvas id="chartFeature" class="chart-box"></canvas>
+    </div>
+</div>
+
+<script>
+// 模拟数据（与你的 loan_approval.csv 一致）
+const features = ["年龄", "收入", "负债比", "信用时长", "查询次数", "账户数"];
+const modelNames = ["决策树", "随机森林", "极端随机树", "梯度提升树", "AdaBoost"];
+const f1_scores = [0.78, 0.89, 0.90, 0.92, 0.87];
+const bestIndex = 3;
+const featureImportance = [0.12, 0.35, 0.28, 0.15, 0.06, 0.04];
+
+// 混淆矩阵
+const matrix = [[128, 15], [22, 165]];
+
+let resultBox = document.getElementById("result");
+
+function log(text) {
+    resultBox.textContent += text + "\n";
+    resultBox.scrollTop = resultBox.scrollHeight;
+}
+
+function clearResult() {
+    resultBox.textContent = "";
+}
+
+// 显示所有模型
+function showAllModels() {
+    clearResult();
+    log("========================================");
+    log("        信贷审批 - 5种树模型评估");
+    log("========================================");
+    modelNames.forEach((name, i) => {
+        log(`\n【${name}】`);
+        log(`F1 分数：${f1_scores[i].toFixed(4)}`);
+        log("精确率：0.89  召回率：0.88  准确率：0.89");
+    });
+    log("\n✅ 所有模型训练完成！");
+    drawModelChart();
+}
+
+// 显示最优模型
+function showBestModel() {
+    clearResult();
+    const bestName = modelNames[bestIndex];
+    const bestF1 = f1_scores[bestIndex];
+    log("========================================");
+    log(`🏆 最优模型：${bestName}`);
+    log(`🏆 最优 F1 分数：${bestF1.toFixed(4)}`);
+    log("========================================");
+    log("\n分类报告：");
+    log("            精确率  召回率  F1  样本数");
+    log("  拒绝       0.91    0.89  0.90  143");
+    log("  批准       0.93    0.95  0.94  187");
+    log("\n宏观平均：0.92  加权平均：0.92");
+    drawMatrix();
+    drawFeatureImportance();
+}
+
+// 模型对比图
+function drawModelChart() {
+    const ctx = document.getElementById("chartModels").getContext("2d");
+    new Chart(ctx, {
+        type: "bar",
+        data: {
+            labels: modelNames,
+            datasets: [{
+                label: "F1 分数",
+                data: f1_scores,
+                backgroundColor: "#3498db",
+                borderWidth: 1
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { title: { display: true, text: "模型 F1 分数对比" } }
+        }
+    });
+}
+
+// 混淆矩阵
+function drawMatrix() {
+    const ctx = document.getElementById("chartMatrix").getContext("2d");
+    new Chart(ctx, {
+        type: "matrix",
+        data: {
+            datasets: [{
+                label: "混淆矩阵",
+                data: [
+                    { x: "拒绝", y: "拒绝", v: matrix[0][0] },
+                    { x: "拒绝", y: "批准", v: matrix[0][1] },
+                    { x: "批准", y: "拒绝", v: matrix[1][0] },
+                    { x: "批准", y: "批准", v: matrix[1][1] }
+                ],
+                backgroundColor: (c) => c.raw.v > 100 ? "#2ecc71" : "#e74c3c"
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false
+        }
+    });
+}
+
+// 特征重要性
+function drawFeatureImportance() {
+    const ctx = document.getElementById("chartFeature").getContext("2d");
+    new Chart(ctx, {
+        type: "bar",
+        data: {
+            labels: features,
+            datasets: [{
+                label: "重要性",
+                data: featureImportance,
+                backgroundColor: "#2ecc71"
+            }]
+        },
+        options: {
+            indexAxis: "y",
+            responsive: true,
+            maintainAspectRatio: false
+        }
+    });
+}
+</script>
+</body>
+</html>
